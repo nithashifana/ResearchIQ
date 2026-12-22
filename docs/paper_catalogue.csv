@@ -1,0 +1,9 @@
+paper_id,title,year,source,source_url,filename
+P01,Question Decomposition for Retrieval-Augmented Generation,2025,ACL,https://aclanthology.org/2025.acl-srw.32/,P01.pdf
+P02,MS-RAG: Simple and Effective Multi-Semantic Retrieval-Augmented Generation,2025,ACL,https://aclanthology.org/2025.emnlp-main.1151/,P02.pdf
+P03,InfoGain-RAG: Boosting Retrieval-Augmented Generation through Document Information Gain-based Reranking and Filtering,2025,ACL,https://aclanthology.org/2025.emnlp-main.365/,P03.pdf
+P04,How Does Knowledge Selection Help Retrieval Augmented Generation?,2025,ACL,https://aclanthology.org/2025.findings-emnlp.218/,P04.pdf
+P05,ParetoRAG: Leveraging Sentence-Context Attention for Robust and Efficient Retrieval-Augmented Generation,2025,ACL,https://aclanthology.org/2025.findings-emnlp.220/,P05.pdf
+P06,Stronger Baselines for Retrieval-Augmented Generation with Long-Context Language Models,2025,ACL,https://aclanthology.org/2025.emnlp-main.1656/,P06.pdf
+P07,MAIN-RAG: Multi-Agent Filtering Retrieval-Augmented Generation,2025,ACL,https://aclanthology.org/2025.acl-long.131/,P07.pdf
+P08,Evaluating Hybrid Retrieval Augmented Generation using Dynamic Test Sets: LiveRAG Challenge,2025,arXiv,https://arxiv.org/abs/2506.22644,P08.pdf

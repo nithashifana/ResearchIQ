@@ -1,0 +1,28 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Research data
+data/raw/*
+data/processed/*
+data/visuals/*
+*.pdf
+
+# Vector database
+qdrant_storage/
+
+# Logs
+*.log
+
+# IDE
+.vscode/
+.idea/
+
+data/samples/
