@@ -1,4 +1,4 @@
-# Ingestion Benchmark
+# 1 - Ingestion Benchmark
 
 ## Development Environment
 
@@ -58,3 +58,38 @@
 ## Conclusion
 
 The baseline ingestion pipeline successfully processed eight research papers, producing 511 text chunks and 107 page images in 14.04 seconds on a CPU-only laptop.
+
+## Automated Test Results
+
+- Total tests: 33
+- Passed: 33
+- Failed: 0
+- Execution time: 10.90 seconds
+- Ingestion tests: 10
+- Retrieval tests: 9
+- Generation tests: 14
+
+## Bug Fixes
+
+- Fixed grouped citation extraction.
+- Added validation for invalid grouped citations.
+- Updated deprecated embedding dimension method.
+- Added graceful CLI interruption handling.
+
+## Retrieval Failure Analysis
+
+Query:
+What is hybrid retrieval and how does it improve RAG?
+
+Observation:
+The dedicated hybrid retrieval paper (P08)
+was absent from the top five retrieved chunks.
+
+The model abstained due to insufficient evidence.
+
+Potential improvements:
+- BM25 sparse retrieval
+- Hybrid retrieval
+- Reciprocal Rank Fusion
+- Cross-encoder reranking
+- Layout-aware PDF extraction
