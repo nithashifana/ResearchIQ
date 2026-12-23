@@ -10,6 +10,10 @@ from app.generation.prompts import (
 from app.generation.rag_pipeline import RAGPipeline
 
 
+# ==========================================
+# CITATION TESTS
+# ==========================================
+
 def test_single_citation():
 
     assert extract_citation_ids(
@@ -38,6 +42,10 @@ def test_no_citations():
     ) == set()
 
 
+# ==========================================
+# TEST FIXTURES
+# ==========================================
+
 @pytest.fixture
 def sample_chunk():
 
@@ -47,7 +55,8 @@ def sample_chunk():
         "chunk_id": "P01_p1_t0",
         "source": "P01.pdf",
         "text": "RAG retrieves external evidence.",
-        "score": 0.85
+        "score": 4.85,
+        "score_type": "bm25"
     }
 
 
@@ -55,6 +64,7 @@ def sample_chunk():
 def pipeline(monkeypatch, sample_chunk):
 
     mock_retriever = Mock()
+
     mock_retriever.retrieve.return_value = [
         sample_chunk
     ]
@@ -71,8 +81,16 @@ def pipeline(monkeypatch, sample_chunk):
     }
 
     monkeypatch.setattr(
-        "app.generation.rag_pipeline.Retriever",
-        lambda: mock_retriever
+        "app.generation.rag_pipeline.RetrievalManager",
+        Mock(
+            return_value=mock_retriever,
+            MODES={
+                "dense",
+                "bm25",
+                "hybrid",
+                "rerank"
+            }
+        )
     )
 
     monkeypatch.setattr(
@@ -87,6 +105,10 @@ def pipeline(monkeypatch, sample_chunk):
     instance.close()
 
 
+# ==========================================
+# PROMPT TESTS
+# ==========================================
+
 def test_prompt_contains_evidence(sample_chunk):
 
     prompt = build_prompt(
@@ -100,12 +122,17 @@ def test_prompt_contains_evidence(sample_chunk):
     assert "P01" in prompt
 
 
+# ==========================================
+# GENERATION AND CITATION VALIDATION
+# ==========================================
+
 def test_valid_grounded_answer(pipeline):
 
     result = pipeline.ask("What is RAG?")
 
     assert result["status"] == "answered"
     assert len(result["cited_sources"]) == 1
+    assert result["invalid_citations"] == []
 
 
 def test_invalid_citation(pipeline):
@@ -117,6 +144,7 @@ def test_invalid_citation(pipeline):
     result = pipeline.ask("What is RAG?")
 
     assert result["status"] == "citation_validation_failed"
+    assert "S99" in result["invalid_citations"]
 
 
 def test_invalid_grouped_citation(pipeline):
@@ -142,6 +170,10 @@ def test_answer_without_citation(pipeline):
     assert result["status"] == "citation_validation_failed"
 
 
+# ==========================================
+# INSUFFICIENT EVIDENCE TESTS
+# ==========================================
+
 def test_insufficient_evidence(pipeline):
 
     pipeline.llm.generate.return_value["answer"] = (
@@ -161,9 +193,18 @@ def test_no_retrieved_chunks(pipeline):
 
     assert result["status"] == "insufficient_evidence"
     assert result["total_tokens"] == 0
+    assert result["input_tokens"] == 0
+    assert result["output_tokens"] == 0
+    assert result["generation_latency"] == 0.0
+    assert result["sources"] == []
+    assert result["cited_sources"] == []
 
     pipeline.llm.generate.assert_not_called()
 
+
+# ==========================================
+# INPUT VALIDATION TESTS
+# ==========================================
 
 def test_empty_question(pipeline):
 
@@ -181,3 +222,92 @@ def test_long_question(pipeline):
 
     with pytest.raises(ValueError):
         pipeline.ask("x" * 1001)
+
+
+def test_invalid_retrieval_mode(pipeline):
+
+    with pytest.raises(
+        ValueError,
+        match="Invalid retrieval mode"
+    ):
+        pipeline.ask(
+            "What is RAG?",
+            mode="unknown"
+        )
+
+    pipeline.retriever.retrieve.assert_not_called()
+    pipeline.llm.generate.assert_not_called()
+
+
+# ==========================================
+# RETRIEVAL MODE TESTS
+# ==========================================
+
+@pytest.mark.parametrize(
+    "mode, score_type",
+    [
+        ("bm25", "bm25"),
+        ("dense", "cosine"),
+        ("hybrid", "rrf"),
+        ("rerank", "cross_encoder")
+    ]
+)
+def test_retrieval_modes(
+    pipeline,
+    sample_chunk,
+    mode,
+    score_type
+):
+
+    sample_chunk["score_type"] = score_type
+
+    result = pipeline.ask(
+        query="What is RAG?",
+        top_k=5,
+        paper_id="P01",
+        mode=mode
+    )
+
+    assert result["status"] == "answered"
+    assert result["retrieval_mode"] == mode
+
+    assert (
+        result["cited_sources"][0]["score_type"]
+        == score_type
+    )
+
+    pipeline.retriever.retrieve.assert_called_once_with(
+        query="What is RAG?",
+        top_k=5,
+        paper_id="P01",
+        mode=mode
+    )
+
+
+def test_default_retrieval_mode(pipeline):
+
+    result = pipeline.ask("What is RAG?")
+
+    assert result["retrieval_mode"] == "bm25"
+
+    pipeline.retriever.retrieve.assert_called_once_with(
+        query="What is RAG?",
+        top_k=5,
+        paper_id=None,
+        mode="bm25"
+    )
+
+
+# ==========================================
+# RESPONSE CONSISTENCY TEST
+# ==========================================
+
+def test_response_schema_consistency(pipeline):
+
+    answered = pipeline.ask("What is RAG?")
+
+    pipeline.retriever.retrieve.return_value = []
+
+    unanswered = pipeline.ask("Unanswerable question")
+
+    assert set(answered.keys()) == set(unanswered.keys())

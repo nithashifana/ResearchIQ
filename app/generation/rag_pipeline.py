@@ -1,8 +1,8 @@
-from app.generation.citations import extract_citation_ids
 from time import perf_counter
 
-from app.retrieval.retriever import Retriever
+from app.retrieval.retrieval_manager import RetrievalManager
 from app.generation.llm import LLMClient
+from app.generation.citations import extract_citation_ids
 from app.generation.prompts import (
     SYSTEM_PROMPT,
     INSUFFICIENT_EVIDENCE,
@@ -18,7 +18,7 @@ class RAGPipeline:
         self.llm = LLMClient()
 
         try:
-            self.retriever = Retriever()
+            self.retriever = RetrievalManager()
 
         except Exception:
             self.llm.close()
@@ -28,7 +28,8 @@ class RAGPipeline:
         self,
         query: str,
         top_k: int = 5,
-        paper_id: str | None = None
+        paper_id: str | None = None,
+        mode: str = "bm25"
     ) -> dict:
 
         query = query.strip()
@@ -42,6 +43,9 @@ class RAGPipeline:
         if not 1 <= top_k <= 10:
             raise ValueError("Top-K must be between 1 and 10")
 
+        if mode not in RetrievalManager.MODES:
+            raise ValueError("Invalid retrieval mode")
+
         start_time = perf_counter()
 
         # 1. RETRIEVAL
@@ -51,7 +55,8 @@ class RAGPipeline:
         chunks = self.retriever.retrieve(
             query=query,
             top_k=top_k,
-            paper_id=paper_id
+            paper_id=paper_id,
+            mode=mode
         )
 
         retrieval_latency = (
@@ -69,8 +74,14 @@ class RAGPipeline:
                 "chunk_id": chunk["chunk_id"],
                 "source": chunk["source"],
                 "score": chunk["score"],
+                "score_type": chunk.get(
+                    "score_type", "cosine"
+                ),
                 "text": chunk["text"]
             })
+
+        # Handle empty retrieval results.
+        # No LLM API call is required.
 
         if not chunks:
 
@@ -78,13 +89,18 @@ class RAGPipeline:
                 "question": query,
                 "answer": INSUFFICIENT_EVIDENCE,
                 "status": "insufficient_evidence",
+                "retrieval_mode": mode,
                 "sources": [],
                 "cited_sources": [],
+                "invalid_citations": [],
+                "model": None,
                 "retrieval_latency": retrieval_latency,
                 "generation_latency": 0.0,
                 "total_latency": (
                     perf_counter() - start_time
                 ),
+                "input_tokens": 0,
+                "output_tokens": 0,
                 "total_tokens": 0
             }
 
@@ -104,7 +120,8 @@ class RAGPipeline:
         # 4. CITATION VALIDATION
 
         valid_ids = {
-            source["source_id"] for source in sources
+            source["source_id"]
+            for source in sources
         }
 
         cited_ids = extract_citation_ids(answer)
@@ -135,10 +152,13 @@ class RAGPipeline:
             if source["source_id"] in cited_ids
         ]
 
+        # 5. RETURN STRUCTURED RESPONSE
+
         return {
             "question": query,
             "answer": answer,
             "status": status,
+            "retrieval_mode": mode,
             "sources": sources,
             "cited_sources": cited_sources,
             "invalid_citations": sorted(invalid_ids),
@@ -147,7 +167,9 @@ class RAGPipeline:
             "generation_latency": (
                 response["generation_latency"]
             ),
-            "total_latency": perf_counter() - start_time,
+            "total_latency": (
+                perf_counter() - start_time
+            ),
             "input_tokens": response["input_tokens"],
             "output_tokens": response["output_tokens"],
             "total_tokens": response["total_tokens"]
