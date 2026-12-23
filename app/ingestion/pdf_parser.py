@@ -1,5 +1,6 @@
 from pathlib import Path
 import unicodedata
+from app.ingestion.layout_parser import extract_layout_text
 
 import pymupdf
 
@@ -40,7 +41,7 @@ def extract_pdf(pdf_path: str | Path) -> list[dict]:
             document, start=1
         ):
 
-            raw_text = page.get_text("text", sort=True)
+            raw_text = extract_layout_text(page)
             text = clean_text(raw_text)
 
             page_record = {

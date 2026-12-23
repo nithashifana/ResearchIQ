@@ -61,6 +61,11 @@ def main():
             dimension=vectors.shape[1],
             reset=True
         )
+        if store.count() != 0:
+            raise RuntimeError(
+                "Collection reset failed. "
+                "Existing points remain in local storage."
+            )
 
         store.add_chunks(
             chunks,

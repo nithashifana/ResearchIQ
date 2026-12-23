@@ -3,13 +3,15 @@
         "question": "What is hybrid retrieval and how does it improve RAG?",
         "relevant_chunks": [
             "P08_p2_t0",
-            "P08_p2_t1"
+            "P08_p3_t0",
+            "P08_p4_t2"
         ]
     },
     {
         "question": "What is ParetoRAG?",
         "relevant_chunks": [
             "P05_p2_t3",
+            "P05_p2_t4",
             "P05_p8_t4"
         ]
     },
@@ -17,8 +19,11 @@
         "question": "How does query decomposition improve RAG?",
         "relevant_chunks": [
             "P01_p1_t1",
+            "P01_p2_t0",
             "P01_p2_t2",
-            "P01_p4_t3"
+            "P01_p2_t3",
+            "P01_p4_t3",
+            "P01_p6_t4"
         ]
     },
     {
@@ -26,8 +31,10 @@
         "relevant_chunks": [
             "P03_p2_t0",
             "P03_p2_t1",
-            "P04_p1_t1",
-            "P01_p1_t1"
+            "P01_p1_t1",
+            "P01_p2_t3",
+            "P08_p2_t1",
+            "P08_p3_t0"
         ]
     }
 ]

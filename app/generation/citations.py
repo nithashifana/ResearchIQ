@@ -2,19 +2,22 @@ import re
 
 
 def extract_citation_ids(answer: str) -> set[str]:
-    """Extract individual and grouped citation IDs."""
+    """Extract text and visual citation identifiers."""
 
-    citation_groups = re.findall(
+    citation_ids = set()
+
+    groups = re.findall(
         r"\[([^\[\]]+)\]",
         answer
     )
 
-    citation_ids = set()
+    for group in groups:
 
-    for group in citation_groups:
+        matches = re.findall(
+            r"\b[SV]\d+\b",
+            group
+        )
 
-        ids = re.findall(r"\bS\d+\b", group)
-
-        citation_ids.update(ids)
+        citation_ids.update(matches)
 
     return citation_ids

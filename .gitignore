@@ -27,3 +27,5 @@ qdrant_storage/
 .idea/
 
 data/samples/
+qdrant_storage_day3_backup/
+qdrant_storage*/
