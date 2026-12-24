@@ -1,4 +1,4 @@
-# Day 6 — Evaluation and Optimization
+# 6 — Evaluation and Optimization
 
 ## 1. Objective
 
