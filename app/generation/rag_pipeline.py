@@ -3,25 +3,32 @@ from time import perf_counter
 from app.retrieval.retrieval_manager import RetrievalManager
 from app.generation.llm import LLMClient
 from app.generation.citations import extract_citation_ids
+from app.orchestration.query_decomposer import (
+    build_paper_query,
+    build_gap_query
+)
 from app.generation.prompts import (
     SYSTEM_PROMPT,
     INSUFFICIENT_EVIDENCE,
+    COMPARISON_SYSTEM_PROMPT,
+    RESEARCH_GAP_SYSTEM_PROMPT,
     build_prompt
 )
 
 
 class RAGPipeline:
-    """Evidence-grounded research question answering."""
 
-    def __init__(self):
+    def __init__(self, llm=None):
 
-        self.llm = LLMClient()
+        self.owns_llm = llm is None
+        self.llm = LLMClient() if llm is None else llm
 
         try:
             self.retriever = RetrievalManager()
 
         except Exception:
-            self.llm.close()
+            if self.owns_llm:
+                self.llm.close()
             raise
 
     def ask(
@@ -29,7 +36,9 @@ class RAGPipeline:
         query: str,
         top_k: int = 5,
         paper_id: str | None = None,
-        mode: str = "bm25"
+        mode: str = "bm25",
+        paper_ids: list[str] | None = None,
+        task: str = "text"
     ) -> dict:
 
         query = query.strip()
@@ -45,19 +54,80 @@ class RAGPipeline:
 
         if mode not in RetrievalManager.MODES:
             raise ValueError("Invalid retrieval mode")
+        if task not in {"text", "research_gap"}:
+            raise ValueError("Invalid task")
+
+        if paper_id and paper_ids:
+            raise ValueError(
+                "Use either paper_id or paper_ids"
+            )
+
+        selected_ids = list(dict.fromkeys(
+            pid.strip().upper()
+            for pid in (paper_ids or [])
+        ))
+
+        if len(selected_ids) > 3:
+            raise ValueError(
+                "Compare a maximum of three papers"
+            )
+
+        if selected_ids and top_k * len(selected_ids) > 10:
+            raise ValueError(
+                "Total evidence budget cannot exceed 10 chunks"
+            )
+
+        comparison = len(selected_ids) > 1
 
         start_time = perf_counter()
-
-        # 1. RETRIEVAL
-
         retrieval_start = perf_counter()
 
-        chunks = self.retriever.retrieve(
-            query=query,
-            top_k=top_k,
-            paper_id=paper_id,
-            mode=mode
-        )
+        chunks = []
+        missing_papers = []
+
+        # Paper-aware retrieval
+
+        if selected_ids:
+
+            for pid in selected_ids:
+
+                retrieval_query = build_paper_query(
+                    query=query,
+                    paper_id=pid
+                )
+
+                if task == "research_gap":
+                    retrieval_query = build_gap_query(
+                        retrieval_query
+                    )
+
+                results = self.retriever.retrieve(
+                    query=retrieval_query,
+                    top_k=top_k,
+                    paper_id=pid,
+                    mode=mode
+                )
+
+                if not results:
+                    missing_papers.append(pid)
+
+                chunks.extend(results)
+
+        else:
+
+            retrieval_query = (
+                build_gap_query(query)
+                if task == "research_gap"
+                else query
+            )
+
+            chunks = self.retriever.retrieve(
+                query=retrieval_query,
+                top_k=top_k,
+                paper_id=paper_id,
+                mode=mode
+            )
+
 
         retrieval_latency = (
             perf_counter() - retrieval_start
@@ -80,44 +150,48 @@ class RAGPipeline:
                 "text": chunk["text"]
             })
 
-        # Handle empty retrieval results.
-        # No LLM API call is required.
+        # Abstain if a required paper has no evidence.
 
-        if not chunks:
+        if not chunks or missing_papers:
 
             return {
                 "question": query,
                 "answer": INSUFFICIENT_EVIDENCE,
                 "status": "insufficient_evidence",
                 "retrieval_mode": mode,
-                "sources": [],
+                "sources": sources,
                 "cited_sources": [],
                 "invalid_citations": [],
+                "missing_papers": missing_papers,
                 "model": None,
                 "retrieval_latency": retrieval_latency,
                 "generation_latency": 0.0,
-                "total_latency": (
-                    perf_counter() - start_time
-                ),
+                "total_latency": perf_counter() - start_time,
                 "input_tokens": 0,
                 "output_tokens": 0,
                 "total_tokens": 0
             }
 
-        # 2. AUGMENTATION
+        # Select generation instructions.
+
+        if task == "research_gap":
+            system_instruction = RESEARCH_GAP_SYSTEM_PROMPT
+
+        elif comparison:
+            system_instruction = COMPARISON_SYSTEM_PROMPT
+
+        else:
+            system_instruction = SYSTEM_PROMPT
+
 
         prompt = build_prompt(query, chunks)
 
-        # 3. GENERATION
-
         response = self.llm.generate(
             prompt=prompt,
-            system_instruction=SYSTEM_PROMPT
+            system_instruction=system_instruction
         )
 
         answer = response["answer"]
-
-        # 4. CITATION VALIDATION
 
         valid_ids = {
             source["source_id"]
@@ -128,11 +202,34 @@ class RAGPipeline:
 
         invalid_ids = cited_ids - valid_ids
 
+        cited_sources = [
+            source
+            for source in sources
+            if source["source_id"] in cited_ids
+        ]
+
+        cited_papers = {
+            source["paper_id"]
+            for source in cited_sources
+        }
+
+        missing_papers = (
+            [
+                pid for pid in selected_ids
+                if pid not in cited_papers
+            ]
+            if comparison else []
+        )
+
+        # Validate citation IDs and paper coverage.
+
         if answer == INSUFFICIENT_EVIDENCE:
 
             status = "insufficient_evidence"
 
-        elif invalid_ids or not cited_ids:
+            cited_sources = []
+
+        elif invalid_ids or not cited_ids or missing_papers:
 
             status = "citation_validation_failed"
 
@@ -141,18 +238,11 @@ class RAGPipeline:
                 "using the retrieved sources."
             )
 
-            cited_ids = set()
+            cited_sources = []
 
         else:
 
             status = "answered"
-
-        cited_sources = [
-            source for source in sources
-            if source["source_id"] in cited_ids
-        ]
-
-        # 5. RETURN STRUCTURED RESPONSE
 
         return {
             "question": query,
@@ -162,23 +252,23 @@ class RAGPipeline:
             "sources": sources,
             "cited_sources": cited_sources,
             "invalid_citations": sorted(invalid_ids),
+            "missing_papers": missing_papers,
             "model": response["model"],
             "retrieval_latency": retrieval_latency,
-            "generation_latency": (
-                response["generation_latency"]
-            ),
-            "total_latency": (
-                perf_counter() - start_time
-            ),
+            "generation_latency": response[
+                "generation_latency"
+            ],
+            "total_latency": perf_counter() - start_time,
             "input_tokens": response["input_tokens"],
             "output_tokens": response["output_tokens"],
             "total_tokens": response["total_tokens"]
         }
 
-    def close(self) -> None:
+    def close(self):
 
         try:
             self.retriever.close()
 
         finally:
-            self.llm.close()
+            if self.owns_llm:
+                self.llm.close()

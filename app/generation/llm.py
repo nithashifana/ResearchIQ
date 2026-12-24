@@ -5,10 +5,39 @@ from pathlib import Path
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
+from time import sleep
+from google.genai import errors
 
 
 class LLMClient:
     """Generate text and multimodal responses using Gemini."""
+    def _generate_with_retry(self, contents, config):
+
+        max_attempts = 3
+
+        retryable_codes = {500, 502, 503, 504}
+
+        for attempt in range(max_attempts):
+
+            try:
+
+                return self.client.models.generate_content(
+                    model=self.model_name,
+                    contents=contents,
+                    config=config
+                )
+
+            except errors.APIError as error:
+
+                if (
+                    error.code not in retryable_codes
+                    or attempt == max_attempts - 1
+                ):
+                    raise
+
+                delay = 2 ** attempt
+
+                sleep(delay)
 
     def __init__(self):
 
@@ -79,15 +108,13 @@ class LLMClient:
 
         # 2. GENERATE RESPONSE
 
-        response = self.client.models.generate_content(
-            model=self.model_name,
+        response = self._generate_with_retry(
             contents=contents,
             config=types.GenerateContentConfig(
                 system_instruction=system_instruction,
                 max_output_tokens=1024
             )
         )
-
         latency = perf_counter() - start_time
 
         # 3. VALIDATE RESPONSE
