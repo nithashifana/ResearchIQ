@@ -1,5 +1,5 @@
 import streamlit as st
-
+import os
 from google.genai.errors import APIError
 import logging
 
@@ -24,6 +24,10 @@ PAPERS = {
     "P07 — MAIN-RAG": "P07",
     "P08 — LiveRAG": "P08"
 }
+CLOUD_MODE = (
+    os.getenv("RESEARCHIQ_CLOUD", "false").lower()
+    == "true"
+)
 
 RETRIEVAL_MODES = {
     "BM25 (Recommended)": "bm25",
@@ -31,6 +35,12 @@ RETRIEVAL_MODES = {
     "Hybrid (Dense + BM25)": "hybrid",
     "Hybrid + Reranking": "rerank"
 }
+
+if CLOUD_MODE:
+
+    RETRIEVAL_MODES = {
+        "BM25 (Recommended)": "bm25"
+    }
 
 
 
@@ -124,7 +134,7 @@ def render_evidence(result):
 
                     st.image(
                         image_path,
-                        use_container_width=True
+                        width="stretch"
                     )
 
                 else:
@@ -275,6 +285,11 @@ with st.sidebar:
     st.divider()
 
     st.header("Research Settings")
+    if CLOUD_MODE:
+        st.caption(
+            "Cloud edition: BM25 and multimodal retrieval. "
+            "Advanced retrieval modes are available locally."
+        )
 
     selected_paper = st.selectbox(
         "Select paper",
@@ -316,7 +331,7 @@ with st.sidebar:
 
     if st.button(
         "＋ New Chat",
-        use_container_width=True
+        width="stretch"
     ):
         st.session_state.messages = []
         st.rerun()
@@ -495,7 +510,7 @@ if question:
                 "content": answer
             })
 
-        except Exception:
+        except Exception as error:
             logger.error(
                 "ResearchIQ request failed: %s",
                 type(error).__name__

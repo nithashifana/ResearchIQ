@@ -1,7 +1,5 @@
-from app.retrieval.retriever import Retriever
 from app.retrieval.sparse_search import SparseSearch
 from app.retrieval.fusion import reciprocal_rank_fusion
-from app.retrieval.reranker import Reranker
 
 
 class RetrievalManager:
@@ -32,11 +30,16 @@ class RetrievalManager:
             raise ValueError("Top-K must be positive")
 
         if mode in {"bm25", "hybrid", "rerank"}:
+
             if self.sparse is None:
                 self.sparse = SparseSearch()
 
         if mode in {"dense", "hybrid", "rerank"}:
+
             if self.dense is None:
+
+                from app.retrieval.retriever import Retriever
+
                 self.dense = Retriever()
 
         if mode == "bm25":
@@ -78,6 +81,9 @@ class RetrievalManager:
             if mode == "rerank" and fused:
 
                 if self.reranker is None:
+
+                    from app.retrieval.reranker import Reranker
+
                     self.reranker = Reranker()
 
                 results = self.reranker.rerank(
@@ -87,9 +93,11 @@ class RetrievalManager:
                 )
 
             else:
+
                 results = fused[:top_k]
 
         for result in results:
+
             result["score_type"] = {
                 "dense": "cosine",
                 "bm25": "bm25",
@@ -102,5 +110,6 @@ class RetrievalManager:
     def close(self):
 
         if self.dense is not None:
+
             self.dense.close()
             self.dense = None

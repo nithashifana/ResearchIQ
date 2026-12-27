@@ -29,3 +29,17 @@ qdrant_storage/
 data/samples/
 qdrant_storage_day3_backup/
 qdrant_storage*/
+
+# Streamlit secrets
+.streamlit/secrets.toml
+
+# Cloud deployment resources
+!data/processed/chunks_token.json
+!data/processed/visual_evidence.json
+!data/visuals/**/
+!data/visuals/**/*.png
+
+# Private evaluation logs
+evaluation/end_to_end_results.json
+evaluation/end_to_end_results_baseline.json
+evaluation/end_to_end_results_reviewed.json
