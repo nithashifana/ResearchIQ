@@ -37,10 +37,10 @@ RETRIEVAL_MODES = {
 }
 
 if CLOUD_MODE:
-
-    RETRIEVAL_MODES = {
-        "BM25 (Recommended)": "bm25"
-    }
+    st.caption(
+        "Cloud edition: lightweight vector search. "
+        "First use of advanced retrieval may take longer."
+    )
 
 
 

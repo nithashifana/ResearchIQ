@@ -1,0 +1,2 @@
+data/processed/chunks_token.json -text
+data/processed/embeddings.npy binary

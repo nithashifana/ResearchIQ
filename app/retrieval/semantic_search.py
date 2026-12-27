@@ -54,10 +54,14 @@ class SemanticSearch:
         if self.vectors.shape != expected_shape:
             raise ValueError("Embedding shape mismatch")
 
+        if not np.isfinite(self.vectors).all():
+            raise ValueError("Invalid embedding values")
+
     def search(
         self,
         query: str,
-        top_k: int = 5
+        top_k: int = 5,
+        paper_id: str | None = None
     ) -> list[dict]:
 
         if not query.strip():
@@ -66,22 +70,56 @@ class SemanticSearch:
         if top_k <= 0:
             raise ValueError("Top-K must be positive")
 
+        indices = np.array(
+            [
+                index
+                for index, chunk in enumerate(self.chunks)
+                if paper_id is None
+                or chunk["paper_id"] == paper_id
+            ],
+            dtype=np.int64
+        )
+
+        if len(indices) == 0:
+            return []
+
         query_vector = self.model.embed_text(query)
 
-        # Dot product equals cosine similarity
-        # when both vectors are normalized.
-        scores = self.vectors @ query_vector
+        scores = self.vectors[indices] @ query_vector
 
-        top_indices = np.argsort(scores)[::-1][:top_k]
+        ranked_indices = np.argsort(
+            scores
+        )[::-1][:top_k]
 
         results = []
 
-        for index in top_indices:
+        for position in ranked_indices:
 
-            chunk = self.chunks[int(index)].copy()
+            chunk_index = int(indices[position])
 
-            chunk["score"] = float(scores[index])
+            chunk = self.chunks[chunk_index].copy()
+
+            chunk["score"] = float(scores[position])
+
+            chunk["score_type"] = "cosine"
 
             results.append(chunk)
 
         return results
+
+    def retrieve(
+        self,
+        query: str,
+        top_k: int = 5,
+        paper_id: str | None = None
+    ) -> list[dict]:
+
+        return self.search(
+            query=query,
+            top_k=top_k,
+            paper_id=paper_id
+        )
+
+    def close(self):
+
+        pass

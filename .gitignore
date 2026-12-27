@@ -43,3 +43,7 @@ qdrant_storage*/
 evaluation/end_to_end_results.json
 evaluation/end_to_end_results_baseline.json
 evaluation/end_to_end_results_reviewed.json
+
+# Cloud semantic retrieval resources
+!data/processed/embeddings.npy
+!data/processed/embedding_manifest.json

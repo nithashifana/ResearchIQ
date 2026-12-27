@@ -1,6 +1,6 @@
 from app.retrieval.sparse_search import SparseSearch
 from app.retrieval.fusion import reciprocal_rank_fusion
-
+import os
 
 class RetrievalManager:
 
@@ -38,9 +38,25 @@ class RetrievalManager:
 
             if self.dense is None:
 
-                from app.retrieval.retriever import Retriever
+                cloud_mode = (
+                    os.getenv(
+                        "RESEARCHIQ_CLOUD", "false"
+                    ).lower() == "true"
+                )
 
-                self.dense = Retriever()
+                if cloud_mode:
+
+                    from app.retrieval.semantic_search import (
+                        SemanticSearch
+                    )
+
+                    self.dense = SemanticSearch()
+
+                else:
+
+                    from app.retrieval.retriever import Retriever
+
+                    self.dense = Retriever()
 
         if mode == "bm25":
 
